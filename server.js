@@ -2606,7 +2606,7 @@ app.get('/api/staff/bend', need('staff'), (req, res) => {
     workers: bendWorkers(p.unitId),
     coLeaders: bendCoLeaders(p.unitId),
     companyPeople: manager ? companyPeople(p.unitId).map(coPersonView) : [],
-    rates: manager ? bendRates().map((x) => ({ model: x.model, rate: x.rate || 0, payrollLeader: x.payrollLeader || 0, payroll: x.payroll || 0 })) : [], // bending admin sees the rate list
+    rates: manager ? bendRates() : [], // bending admin sees and edits the rate list
     myAmount: p.role === 'bendleader' ? db().bend.filter((m) => m.status === 'done' && m.leaderId === p.id && (m.completedAt || '').slice(0, 7) === month).reduce((t, m) => t + (m.bendAmount || 0), 0) : null,
   });
 });
@@ -2683,6 +2683,18 @@ admin.post('/bend/:id/cancel', (req, res) => {
   if (!FAB.OPEN.includes(m.status)) return bad(res, 'Only machines not finished can be cancelled');
   m.status = 'cancelled'; m.cancelledAt = new Date().toISOString(); m.cancelReason = str(req.body.reason, 150);
   bendAssign();
+  store.save();
+  res.json({ ok: true });
+});
+// Bending admin: edit the bending rate list (Contractor / Payroll leader / Payroll person ₹)
+app.put('/api/staff/bend/rates', need('staff'), (req, res) => {
+  const p = req.user.account;
+  if (p.role !== 'bendmanager') return bad(res, 'Only the bending admin can change bending rates');
+  if (!Array.isArray(req.body.contractorRates)) return bad(res, 'Nothing to save');
+  { const dup = duplicateIn(req.body.contractorRates, 'bending rate'); if (dup) return bad(res, dup); }
+  const cur = FAB.settings(db(), 'bend');
+  db().settings.bend = { ...cur, contractorRates: readFabRates(req.body.contractorRates, cur, p.name + ' (bending admin)') };
+  refreshBendAmounts();
   store.save();
   res.json({ ok: true });
 });
