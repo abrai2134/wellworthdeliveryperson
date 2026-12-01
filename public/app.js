@@ -3136,6 +3136,12 @@ async function renderBendStaff() {
     ${r.items.length ? fabGrouped(r.items, who, 'bend') : '<div class="card muted">No bending machine right now.</div>'}
     <div class="card section"><div class="row"><h3 style="margin:0">✓ ${r.isManager ? 'Bending done' : 'My bending done'} – ${esc(r.month)}${r.myAmount !== null && r.myAmount !== undefined ? ` · <span class="badge ok">₹${r.myAmount}</span>` : ''}</h3><div class="spacer"></div><input type="month" id="bend-month" value="${esc(r.month)}" style="width:auto"></div>
       ${r.done.length ? `<div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>#</th><th>Done</th><th>Model no.</th><th>Bending leader</th></tr></thead><tbody>${r.done.map((m, i) => `<tr><td>${i + 1}</td><td class="small">${esc(fmtTime(m.completedAt))}</td><td>${esc(m.model)}</td><td>${esc(m.leader ? m.leader.name : '')}</td></tr>`).join('')}<tr><td></td><td colspan="3"><b>Total – ${r.done.length}</b></td></tr></tbody></table></div>` : '<p class="muted small">Nothing done in this month.</p>'}</div>`;
+  if (r.isManager && (r.rates || []).length) {
+    wrap.insertAdjacentHTML('beforeend', `<details class="card section"><summary><b>💰 Bending rate per model (${r.rates.length})</b> <span class="small muted">· set by the admin</span></summary>
+      <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Model no.</th><th class="num">Contractor ₹</th><th class="num">Payroll leader ₹</th><th class="num">Payroll person ₹</th></tr></thead><tbody>
+      ${r.rates.map((x) => `<tr><td>${esc(x.model)}</td><td class="num">₹${x.rate}</td><td class="num">₹${x.payrollLeader}</td><td class="num">₹${x.payroll}</td></tr>`).join('')}</tbody></table></div>
+      <div class="small muted" style="margin-top:4px">Contractor ₹: bending leader (▶ Start). Payroll leader / person ₹: company team leader / person (🏢 Start by company).</div></details>`);
+  }
   if (r.isManager) {
     wrap.insertAdjacentHTML('beforeend', `<div class="card section"><div class="row"><h3 style="margin:0">🏢 Company bending (payroll)</h3><div class="spacer"></div><button class="small" id="co-add-l">+ Team leader</button> <button class="small" id="co-add">+ Person</button></div>
       <div class="small muted">Payroll people who bend when 🏢 Start by company is used. Give a Login ID + PIN so they can see their bending incentive (🔩 Bending login).</div>

@@ -2606,6 +2606,7 @@ app.get('/api/staff/bend', need('staff'), (req, res) => {
     workers: bendWorkers(p.unitId),
     coLeaders: bendCoLeaders(p.unitId),
     companyPeople: manager ? companyPeople(p.unitId).map(coPersonView) : [],
+    rates: manager ? bendRates().map((x) => ({ model: x.model, rate: x.rate || 0, payrollLeader: x.payrollLeader || 0, payroll: x.payroll || 0 })) : [], // bending admin sees the rate list
     myAmount: p.role === 'bendleader' ? db().bend.filter((m) => m.status === 'done' && m.leaderId === p.id && (m.completedAt || '').slice(0, 7) === month).reduce((t, m) => t + (m.bendAmount || 0), 0) : null,
   });
 });
