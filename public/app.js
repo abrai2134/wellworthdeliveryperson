@@ -1557,7 +1557,7 @@ function arrivedHtml(list, url, unitId) {
   if (!list || !list.length) return '';
   const total = list.reduce((t, x) => t + x.qty, 0);
   return `<div class="card section" style="border-color:#f0c36d"><div class="row"><h3 style="margin:0">🎨 Arrived from painting – ${total} machine${total === 1 ? '' : 's'} not given out yet</h3><div class="spacer"></div>${url ? `<button class="primary small" data-allocate="${esc(url)}|${esc(unitId || '')}|">⚖️ Allocate all</button>` : ''}</div>
-    ${list.map((x) => `<div class="godown-row"><span class="dr-main"><b>${esc(x.model)}</b>${(x.entries || []).length ? `<span class="small muted">${x.entries.map((e) => `${esc(e.text)} · <span class="nowrap">🕒 ${esc(fmtTime(e.at + ':00Z'))}</span>${x.entries.length > 1 || e.qty > 1 ? ` × ${e.qty}` : ''}`).join('<br>')}</span>` : `<span class="small muted">arrived ${esc(fmtTime(x.oldest))}</span>`}</span><span class="godown-qty">${x.qty}</span>${url && url.startsWith('/admin') ? `<button class="small nowrap danger" data-arrived-qty="${esc(unitId || '')}|${x.qty}" data-model="${esc(x.model)}">✎ Qty</button> ` : ''}${url ? `<button class="small nowrap" data-arrived-fix="${esc(url.replace('/allocate', '/arrived/correct'))}|${esc(unitId || '')}|${x.qty}" data-model="${esc(x.model)}">✎ Correct</button> ` : ''}${url ? `<button class="small nowrap" data-allocate="${esc(url)}|${esc(unitId || '')}|${esc(x.model)}">⚖️ Allocate</button>` : ''}</div>`).join('')}
+    ${list.map((x) => `<div class="godown-row"><span class="dr-main"><b>${esc(x.model)}</b>${(x.entries || []).length ? `<span class="small muted">${x.entries.map((e) => `${esc(e.text)} · <span class="nowrap">🕒 ${esc(fmtTime(e.at + ':00Z'))}</span>${x.entries.length > 1 || e.qty > 1 ? ` × ${e.qty}` : ''}`).join('<br>')}</span>` : `<span class="small muted">arrived ${esc(fmtTime(x.oldest))}</span>`}</span><span class="godown-qty">${x.qty}</span>${url && url.startsWith('/admin') ? `<button class="small nowrap danger" data-arrived-qty="${esc(unitId || '')}|${x.qty}" data-model="${esc(x.model)}">✎ Qty</button> ` : ''}${url && url.startsWith('/admin') ? `<button class="small nowrap" data-arrived-move="${esc(unitId || '')}|${x.qty}" data-model="${esc(x.model)}">🏢 Unit</button> ` : ''}${url ? `<button class="small nowrap" data-arrived-fix="${esc(url.replace('/allocate', '/arrived/correct'))}|${esc(unitId || '')}|${x.qty}" data-model="${esc(x.model)}">✎ Correct</button> ` : ''}${url ? `<button class="small nowrap" data-allocate="${esc(url)}|${esc(unitId || '')}|${esc(x.model)}">⚖️ Allocate</button>` : ''}</div>`).join('')}
     ${url ? '<div class="small muted" style="margin-top:6px">Allocate shares them fairly between the team leaders (fewest open first), with an installation person and a helper.</div>' : '<div class="small muted" style="margin-top:6px">A team leader of this unit presses ⚖️ Allocate to share them out.</div>'}</div>`;
 }
 document.addEventListener('click', async (e) => {
@@ -1587,6 +1587,23 @@ function modelFixForm(title, model, max, post, reload) {
     async (fd) => { const r = await post({ newModel: fd.get('newModel'), qty: fd.get('qty') }); toast(`${r.changed} changed to ${r.model}`); reload(); });
   };
 }
+// admin: 🏢 Unit – arrived at the wrong unit, move to the correct one
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-arrived-move]');
+  if (!b) return;
+  const [unitId, max] = b.dataset.arrivedMove.split('|');
+  const model = b.dataset.model;
+  const from = (A().units.find((u) => u.id === unitId) || {}).name || '';
+  openModal(`<h2>🏢 Correct unit</h2><div class="muted">⚙️ ${esc(model)} · now at <b>${esc(from)}</b> (${max})</div>
+    <label>Correct unit *</label><select name="toUnitId" required><option value="">— choose —</option>${A().units.filter((u) => u.active && u.id !== unitId).map((u) => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</select>
+    <label>How many? *</label><input name="qty" type="number" min="1" max="${esc(max)}" value="${esc(max)}" required>
+    <div class="actions"><button value="cancel">Cancel</button><button class="primary" value="ok">Move</button></div>`,
+  async (fd) => {
+    if (!fd.get('toUnitId')) throw new Error('Choose the correct unit');
+    const r = await api('/admin/assembly/arrived/move', { method: 'POST', body: { unitId, model, toUnitId: fd.get('toUnitId'), qty: fd.get('qty') } });
+    toast(`${r.moved} moved to ${r.unitName}`); render();
+  });
+});
 // admin: ✎ Qty on machines arrived from painting
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-arrived-qty]');

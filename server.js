@@ -2933,6 +2933,25 @@ admin.post('/assembly/arrived/add', (req, res) => {
   store.save();
   res.json({ ok: true });
 });
+// Admin: machines arrived at the wrong unit (painting ⬆ Out chose the wrong unit) → move to the right unit
+admin.post('/assembly/arrived/move', (req, res) => {
+  const from = str(req.body.unitId);
+  const to = liveUnit(str(req.body.toUnitId));
+  if (!to || to.id === from) return bad(res, 'Choose the correct unit');
+  const list = db().assembly.filter((m) => m.status === 'arrived' && m.unitId === from && ASM.sameRate(m.model, str(req.body.model, 120)))
+    .sort((a, b) => (b.arrivedAt || '').localeCompare(a.arrivedAt || ''));
+  if (!list.length) return bad(res, 'Those machines are no longer there – refresh the page');
+  const n = Math.max(1, Math.min(list.length, parseInt(req.body.qty, 10) || list.length));
+  const at = new Date().toISOString();
+  for (const m of list.slice(0, n)) {
+    (m.edits = m.edits || []).push({ at, by: 'admin', unit: { from: m.unitId, to: to.id } });
+    m.unitId = to.id;
+    const px = m.paintId && db().painting.find((x) => x.id === m.paintId);
+    if (px) px.toUnitId = to.id;
+  }
+  store.save();
+  res.json({ ok: true, moved: n, unitName: to.name });
+});
 admin.post('/assembly/arrived/correct', (req, res) => send(res, correctModel(arrivedList(str(req.body.unitId), str(req.body.model, 120)), req.body.newModel, req.body.qty, 'admin')));
 // Machines from painting allocated in the last 7 days: when, by whom, to which team leader
 function allocRecent(unitId) {
