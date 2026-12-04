@@ -1944,11 +1944,11 @@ function sendFromGodown(body, who) {
   // Shilphata: client dispatch needs the loaders' names (they get the loading incentive)
   const loaders = to === 'client' && isLoaderUnit(fromUnitId)
     ? [...new Map((Array.isArray(body.loaders) ? body.loaders : []).map((n) => str(n, 60)).filter(Boolean).map((n) => [n.toUpperCase(), n])).values()].slice(0, 20) : [];
-  if (to === 'client' && isLoaderUnit(fromUnitId) && who.dispatcherId && !loaders.length) return { error: 'Enter the loaders (how many and their names)' };
+  if (to === 'client' && isLoaderUnit(fromUnitId) && who.dispatcherId && !who.isAdmin && !loaders.length) return { error: 'Enter the loaders (how many and their names)' };
   // Dispatch photo (vehicle / loaded machine / challan) is compulsory for Dispatch logins.
   const ph = readPhotos({ photos: [] }, body.photos);
   if (ph.error) return ph;
-  if (!ph.value.length && who.dispatcherId) return { error: 'Take a dispatch photo first' };
+  if (!ph.value.length && who.dispatcherId && !who.isAdmin) return { error: 'Take a dispatch photo first' };
   const at = new Date().toISOString();
   const list = avail.slice(0, qty);
   if (!['unit', 'client'].includes(to)) return { error: 'Choose: to another unit or to a client' };
@@ -2125,7 +2125,20 @@ function loaderOrder() {
     .map((x) => ({ name: x.name, days: days[x.k] ? days[x.k].size : 0, today: !!todayN[x.k] }));
 }
 admin.get('/godown', (req, res) => res.json({ loaderList: db().settings.loaders || [], loaderOrder: loaderOrder(), loaderUnits: db().units.filter((u) => !u.deleted && isLoaderUnit(u.id)).map((u) => u.id), loaderNames: loaderNames(), stock: ASM.stock(db()), units: db().units.filter((u) => u.active && !u.deleted).map((u) => ({ id: u.id, name: u.name })), history: godownHistory() }));
-admin.post('/godown/send', (req, res) => send(res, sendFromGodown(req.body, { name: 'admin' })));
+admin.post('/godown/send', (req, res) => send(res, sendFromGodown(req.body, { name: 'admin', dispatcherId: 'admin', isAdmin: true })));
+// One time: admin client dispatches / transfers of the last 2 months get the same incentive as others
+if (!db().settings.adminDispatchV1) {
+  const since = new Date(Date.now() - 62 * 86400000).toISOString();
+  for (const m of db().assembly) {
+    if (m.location === 'dispatched' && m.dispatchedBy === 'admin' && !m.dispatchIncentive && (m.dispatchedAt || '') >= since) {
+      const fromUnitId = m.unitId;
+      m.dispatchIncentive = { dispatcherId: 'admin', name: 'admin', fromUnitId, amount: ASM.dispatchAmount(db(), m.model, fromUnitId) };
+    }
+    for (const t of m.transfers || []) if (t.by === 'admin' && !t.dispatcherId && (t.at || '') >= since) t.dispatcherId = 'admin';
+  }
+  db().settings.adminDispatchV1 = true;
+  store.save();
+}
 
 // Old stock already lying in a unit's godown (before this app): added straight to the godown,
 // no team / assembly incentive; the dispatch incentive applies when it goes to a client.
