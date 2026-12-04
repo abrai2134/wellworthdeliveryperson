@@ -2078,6 +2078,30 @@ app.get('/api/dispatch/loaders', (req, res) => {
   const month = monthOf(req.query.month);
   res.json({ month, ...loaderBoard(month, req.user.role === 'dispatch' ? req.user.account.name : null), slabs: db().settings.loaderSlabs || LOADER_SLABS });
 });
+// 👤 Admin incentive for machines the admin entered as already done at a stage (same rates as others):
+// old stock / old machine without team leader → assembly team leader rate; put into painting by the
+// admin (fab skipped) → fab contractor rate; dispatch / transfer → in the dispatch scoreboard.
+function adminBoard(month) {
+  const rows = {};
+  const add = (k, label, model, amt) => { const r = (rows[k] ||= { label, qty: 0, amount: 0, models: {} }); r.qty++; r.amount += amt; r.models[model] = (r.models[model] || 0) + 1; };
+  for (const m of db().assembly) {
+    if (m.status === 'cancelled' || m.createdBy !== 'admin' || (m.createdAt || '').slice(0, 7) !== month) continue;
+    if (m.source === 'stock') add('stock', '📦 Old stock added (assembly team leader rate)', m.model, ASM.incentiveFor(db(), m.model).leader);
+    else if (m.source === 'old' && !m.leaderId) add('old', '📁 Old machine, no team leader (assembly team leader rate)', m.model, ASM.incentiveFor(db(), m.model).leader);
+  }
+  for (const x of db().painting) {
+    if (x.status === 'cancelled' || x.addedBy !== 'admin' || (x.createdAt || '').slice(0, 7) !== month) continue;
+    add('paint', '🎨 Put into painting by admin (fab contractor rate)', x.model, fabRateOf(x.model) || 0);
+  }
+  const list = Object.values(rows).map((r) => ({ ...r, models: Object.entries(r.models).map(([model, qty]) => ({ model, qty })) }));
+  const d = ASM.dispatchBoard(db(), month).find((r) => r.id === 'admin');
+  if (d) list.push({ label: '🚚 Dispatch to clients + 🔁 transfer bonus', qty: d.toClient + d.toUnit, amount: d.incentive, models: [] });
+  return { month, rows: list, total: list.reduce((t, r) => t + r.amount, 0) };
+}
+app.get('/api/admin-incentive', (req, res) => {
+  if (!req.user || !['admin', 'dispatch', 'staff', 'unit', 'painting'].includes(req.user.role)) return res.status(403).json({ error: 'Not allowed' });
+  res.json(adminBoard(monthOf(req.query.month)));
+});
 app.get('/api/dispatch/board', (req, res) => {
   if (!req.user || !['admin', 'dispatch'].includes(req.user.role)) return res.status(403).json({ error: 'Not allowed' });
   const month = monthOf(req.query.month);

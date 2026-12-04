@@ -2003,7 +2003,7 @@ async function staffAssemblyHtml(wrap) {
   box.innerHTML = `<div class="row section" style="margin-top:20px"><h2 style="margin:0">🛠️ My assembly</h2><div class="spacer"></div>
       ${r.myMonth && r.myMonth.machines ? `<span class="badge ok">🏆 This month: ${r.myMonth.machines} machine${r.myMonth.machines > 1 ? 's' : ''} · ₹${r.myMonth.incentive}</span>` : ''}
       ${r.isLeader ? `<span class="badge ${r.pending >= r.maxPending ? 'bad' : 'w4'}">${r.pending} / ${r.maxPending} pending</span> <button class="small" id="asm-rates">💰 Incentive rates</button>` : ''}</div>
-    ${r.isLeader ? arrivedHtml(r.arrived, '/staff/assembly/allocate') + allocRecentHtml(r.allocRecent) : ''}
+    ${r.isLeader ? arrivedHtml(r.arrived, '/staff/assembly/allocate') + allocRecentHtml(r.allocRecent) : ''}<div id="ldr-admininc"></div>
     ${r.items.length ? asmList(r.items, 'staff', me) : '<div class="card muted">No assembly machine for you right now.</div>'}
     ${r.requests.length ? `<div class="card" style="margin-top:12px"><h3>My requests</h3>${r.requests.map((q) => `<div class="small">${q.type === 'old' ? '📁 Old machine: ' : '⚙️ '}${esc(q.model)} × ${q.qty}${q.type === 'old' ? ` (${esc(fmtTime(q.startedAt))} → ${esc(fmtTime(q.completedAt))})` : ''} – ${q.status === 'pending' ? '<span class="badge warn">waiting for admin</span>' : q.status === 'approved' ? `<span class="badge ok">approved ${q.approvedQty || q.qty}</span>` : '<span class="badge bad">rejected</span>'}${q.reason ? ' · ' + esc(q.reason) : ''}</div>`).join('')}</div>` : ''}
     ${!r.isLeader && r.myMonth ? myMachinesHtml(r.myMonth) : ''}
@@ -2011,6 +2011,7 @@ async function staffAssemblyHtml(wrap) {
     <div id="asm-board"></div>`;
   wrap.appendChild(box);
   bindAsm(box, '/staff/assembly', r.items, renderStaff);
+  api('/admin-incentive').then((ai) => { const el = document.getElementById('ldr-admininc'); if (el) el.innerHTML = adminIncentiveHtml(ai); }).catch(() => {});
   const mm = document.getElementById('my-asm-month');
   if (mm) mm.onchange = (e) => { state.myAsmMonth = e.target.value; renderStaff(); };
   const newBtn = document.getElementById('asm-new-l');
@@ -2180,7 +2181,8 @@ async function adminAssembly(main) {
     const box = document.getElementById('adm-dsp-board');
     if (!box) return;
     api('/dispatch/loaders').then((lb) => { const el = document.getElementById('adm-loaders'); if (el) el.innerHTML = loaderBoardHtml(lb); }).catch(() => {});
-    box.innerHTML = '<div id="adm-loaders"></div>' + dispatchBoardHtml(b.board, monthNow(), false) + ((b.missing || []).length ? `<div class="card section" style="border-color:#f3c0c0"><b>⚠ Sent to clients without a dispatch rate (₹0)</b>
+    api('/admin-incentive').then((ai) => { const el = document.getElementById('adm-admininc'); if (el) el.innerHTML = adminIncentiveHtml(ai); }).catch(() => {});
+    box.innerHTML = '<div id="adm-admininc"></div><div id="adm-loaders"></div>' + dispatchBoardHtml(b.board, monthNow(), false) + ((b.missing || []).length ? `<div class="card section" style="border-color:#f3c0c0"><b>⚠ Sent to clients without a dispatch rate (₹0)</b>
       <div class="small muted">Add these exact model names in <i>Dispatch incentive per model</i> below and save – the incentive is then added to these dispatches automatically.</div>
       <ul class="small" style="margin:6px 0 0 18px">${b.missing.map((x) => `<li><b>${esc(x.model)}</b> × ${x.qty} <span class="muted">(${esc(x.by)})</span></li>`).join('')}</ul></div>` : '');
   });
@@ -2580,6 +2582,14 @@ function loaderListCard(card, list, url, order) {
   card.querySelector('.ld-add').onsubmit = (e) => { e.preventDefault(); const n = String(new FormData(e.target).get('name') || '').trim(); if (n) save([...list, n]); };
   card.querySelectorAll('[data-ld-del]').forEach((b) => (b.onclick = () => { if (confirm('Remove this loader from the list?')) save(list.filter((_, i) => i !== +b.dataset.ldDel)); }));
 }
+// 👤 Admin incentive (shown to all): entries the admin made at the same rates as others
+function adminIncentiveHtml(r) {
+  if (!r || !(r.rows || []).length) return '';
+  return `<div class="card section"><div class="row"><h2 style="margin:0">👤 Admin incentive – ${esc(r.month)}</h2><div class="spacer"></div><span class="badge ok" style="font-size:1.05em">₹${r.total}</span></div>
+    <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Work</th><th class="num">Machines</th><th class="num">Incentive</th></tr></thead><tbody>
+    ${r.rows.map((x) => `<tr><td>${esc(x.label)}${(x.models || []).length ? `<div class="small muted">${x.models.map((m) => `${esc(m.model)} × ${m.qty}`).join(' · ')}</div>` : ''}</td><td class="num">${x.qty}</td><td class="num"><b>₹${x.amount}</b></td></tr>`).join('')}
+    </tbody></table></div><div class="small muted" style="margin-top:4px">Same rates as for others: assembly team leader rate, fab contractor rate, dispatch incentive / transfer bonus.</div></div>`;
+}
 // 🏋️ Loading incentive (Shilphata client dispatch)
 function loaderBoardHtml(r) {
   if (!r || !(r.trips || []).length) return '';
@@ -2632,7 +2642,7 @@ async function renderDispatch() {
       <div class="big">₹${r.me.incentive} incentive</div>
       <div class="line">🚚 ${r.me.toClient} machine${r.me.toClient === 1 ? '' : 's'} dispatched to clients: <b>₹${r.me.clientIncentive}</b></div>
       <div class="line">🔁 ${r.me.toBonusUnit} sent to ${esc((r.bonusUnitNames || []).join(' / ') || 'the bonus unit')}: <b>₹${r.me.unitBonus}</b> transfer bonus</div></div>
-    ${godownHtml(r.stock, true)}<div class="card section" id="dsp-loader-list" hidden></div><div id="dsp-loaders"></div>${dispatchBoardHtml(r.board, r.month, true, 'To ' + ((r.bonusUnitNames || []).join(' / ') || 'bonus unit'))}${historyHtml(r.history)}`;
+    ${godownHtml(r.stock, true)}<div class="card section" id="dsp-loader-list" hidden></div><div id="dsp-loaders"></div><div id="dsp-admininc"></div>${dispatchBoardHtml(r.board, r.month, true, 'To ' + ((r.bonusUnitNames || []).join(' / ') || 'bonus unit'))}${historyHtml(r.history)}`;
   const mi = document.getElementById('dsp-month');
   if (mi) mi.onchange = (e) => { state.dspMonth = e.target.value; renderDispatch(); };
   state.loaderNames = r.loaderNames || [];
@@ -2640,6 +2650,7 @@ async function renderDispatch() {
   bindSend(wrap, '/dispatch/send', r.units, renderDispatch);
   if ((r.loaderUnits || []).length) loaderListCard(document.getElementById('dsp-loader-list'), r.loaderList || [], '/dispatch/loaders', r.loaderOrder || []);
   api('/dispatch/loaders' + (state.dspMonth ? '?month=' + state.dspMonth : '')).then((lb) => { const el = document.getElementById('dsp-loaders'); if (el) el.innerHTML = loaderBoardHtml(lb); }).catch(() => {});
+  api('/admin-incentive' + (state.dspMonth ? '?month=' + state.dspMonth : '')).then((ai) => { const el = document.getElementById('dsp-admininc'); if (el) el.innerHTML = adminIncentiveHtml(ai); }).catch(() => {});
 }
 
 // ---------- Fab → Painting → Assembly ----------
