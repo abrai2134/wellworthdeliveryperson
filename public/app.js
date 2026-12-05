@@ -2695,7 +2695,7 @@ function fabGrouped(items, who, kind = 'fab') {
     const g = groups[n];
     const inFab = g.filter((m) => m.status === 'started').length;
     const clusters = {};
-    for (const m of g) (clusters[[m.status, m.model, m.byCompany ? 'co' + (m.companyLeader || '') + '|' + (m.companyWorker || '') : ''].join('|')] ||= []).push(m);
+    for (const m of g) (clusters[[m.status, m.model, m.forType || '', m.byCompany ? 'co' + (m.companyLeader || '') + '|' + (m.companyWorker || '') : ''].join('|')] ||= []).push(m);
     const order = { started: 0, assigned: 1, waiting: 2, done: 3 };
     return `<div class="done-list asm-group"><div class="dl-head row"><span><b>${L.icon} ${esc(n)}</b> <span class="muted">· ${g.length} machine${g.length > 1 ? 's' : ''}${inFab ? ` · ${inFab} ${L.inWork.toLowerCase()}` : ''}</span></span><div class="spacer"></div>${shareButtons(fabShareText(`${L.Name} – ${n}`, g, kind))}</div>
       ${Object.values(clusters).sort((a, b) => order[a[0].status] - order[b[0].status] || a[0].model.localeCompare(b[0].model)).map((c) => fabCluster(c, who, kind)).join('')}</div>`;
@@ -2715,7 +2715,7 @@ function fabCluster(c, who, kind = 'fab') {
   const when = m.status === 'done' ? fmtTime(m.completedAt) : m.status === 'started' ? 'started ' + ageText(m.startedAt) : m.status === 'waiting' ? 'waiting ' + ageText(m.createdAt) : 'given ' + ageText(m.assignedAt);
   return `<details class="done-row asm-row asm-cluster"><summary>
       <span class="badge ${cls} asm-dot">${m.status === 'done' ? '✓' : m.status === 'started' ? '🔨' : m.status === 'waiting' ? '⏳' : '•'}</span>
-      <span class="dr-main"><b>${esc(m.model)}${c.length > 1 ? ` <span class="qty-tag">× ${c.length}</span>` : ''}${m.byCompany ? ` <span class="badge w4">🏢 by company${m.companyLeader ? ' – 👷 ' + esc(m.companyLeader) : ''}${m.companyWorker ? (m.companyLeader ? ' + ' : ' – ') + esc(m.companyWorker) : ''}</span>` : ''}</b><span class="small muted">${L.helper ? (helpers ? '🧰 ' + esc(helpers) : 'no fab helper') : ''}</span></span>
+      <span class="dr-main"><b>${esc(m.model)}${c.length > 1 ? ` <span class="qty-tag">× ${c.length}</span>` : ''}${m.forType ? ` <span class="badge ${m.forType === 'contractor' ? 'w3' : 'w4'}">only ${m.forType === 'contractor' ? 'Contractor' : 'Payroll'}</span>` : ''}${m.byCompany ? ` <span class="badge w4">🏢 by company${m.companyLeader ? ' – 👷 ' + esc(m.companyLeader) : ''}${m.companyWorker ? (m.companyLeader ? ' + ' : ' – ') + esc(m.companyWorker) : ''}</span>` : ''}</b><span class="small muted">${L.helper ? (helpers ? '🧰 ' + esc(helpers) : 'no fab helper') : ''}</span></span>
       <span class="dr-side small">${esc(label.replace(/^[^ ]+ /, ''))}<br>${esc(when)}</span>
       ${btns.length ? `<span class="row fab-btns" style="gap:4px;flex-wrap:nowrap">${btns.join('')}</span>` : ''}
     </summary><div class="dr-body">${c.map((x) => fabRow(x, who, kind)).join('')}</div></details>`;
@@ -2744,6 +2744,7 @@ function fabAddForm(url, reload, units, myUnit, kind = 'fab') {
       <label>Unit *</label><select name="unitId" required>${myUnit ? '' : '<option value="">— choose —</option>'}${units.map((u) => `<option value="${esc(u.id)}" ${u.id === myUnit ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>
       <div class="form-grid"><div><label>⚙️ Model no. *</label><input name="model" list="asm-models-fab" required></div><div><label>Quantity *</label><input name="qty" type="number" min="1" max="50" value="1" required></div></div>
       <datalist id="asm-models-fab">${models.map((x) => `<option value="${esc(typeof x === 'string' ? x : x.label)}"></option>`).join('')}</datalist>
+      ${kind === 'bend' ? `<label>Give to *</label><div class="row" style="gap:4px 14px;flex-wrap:wrap"><label class="check"><input type="radio" name="forType" value="" checked> All bending leaders</label><label class="check"><input type="radio" name="forType" value="contractor"> Only Contractor</label><label class="check"><input type="radio" name="forType" value="payroll"> Only Payroll</label></div>` : ''}
       <label>Note</label><input name="note" placeholder="optional">
       <p class="muted small">Each machine goes to the ${L.leader} <b>of that unit</b> with the fewest machines open${L.helper ? ', with one fab helper of that unit' : ''}. When ${L.name} is done it goes to ${L.next}.</p>
       <div class="actions"><button value="cancel">Cancel</button><button class="primary" value="ok">Add</button></div>`,

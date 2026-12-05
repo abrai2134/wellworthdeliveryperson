@@ -2527,7 +2527,8 @@ function bendAdd(body, by, creator) {
   if (!(qty >= 1 && qty <= 50)) return { error: 'Quantity must be 1 to 50' };
   const now = new Date().toISOString();
   const made = [];
-  for (let i = 0; i < qty; i++) { const m = { id: newId('bnd'), unitId: unit.id, model, status: 'waiting', createdAt: now, createdBy: by, creator, note: str(body.note, 200) }; db().bend.push(m); made.push(m); }
+  const forType = ['contractor', 'payroll'].includes(str(body.forType)) ? str(body.forType) : ''; // only Contractor / only Payroll leaders
+  for (let i = 0; i < qty; i++) { const m = { id: newId('bnd'), unitId: unit.id, model, status: 'waiting', createdAt: now, createdBy: by, creator, note: str(body.note, 200), ...(forType ? { forType } : {}) }; db().bend.push(m); made.push(m); }
   bendAssign();
   store.save();
   // to whom they were given (shown right after Add)
@@ -2610,7 +2611,7 @@ function bendStart(m, by, company, worker, leader) {
   store.save();
   return { value: m };
 }
-const bendView = (m) => ({ ...fabView(m), helper: null, byCompany: !!m.byCompany, companyWorker: m.companyWorker || '', companyLeader: m.companyLeader || '', bendAmount: m.bendAmount || 0 });
+const bendView = (m) => ({ ...fabView(m), helper: null, forType: m.forType || '', byCompany: !!m.byCompany, companyWorker: m.companyWorker || '', companyLeader: m.companyLeader || '', bendAmount: m.bendAmount || 0 });
 const isBend = (p) => ['bendleader', 'bendmanager'].includes(p.role);
 // + Machines for bending: only logins the admin allowed (at first: pranali, abrar, bhagwan)
 function bendCanAdd(p) { return p.canAddBend !== undefined ? !!p.canAddBend : /pranali|abrar|bhagwan/i.test(`${p.name} ${p.username || ''}`); }
