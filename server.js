@@ -331,6 +331,8 @@ function readDelivery(body, unitId, opts = {}) {
     .map((i) => ({ label: canonModel(i && i.label), qty: Math.max(1, Math.min(999, parseInt(i && i.qty, 10) || 1)) }))
     .filter((i) => i.label)
     .slice(0, 20);
+  // new model lines need assembly + dispatch rates (lines already on the job are kept)
+  for (const it of items) if (!(opts.oldItems || []).some((o) => ASM.sameRate(o.label, it.label))) { const miss = rateMissing(it.label); if (miss) return { error: miss }; }
   const machine = items.length ? items.map((i) => `${i.label} × ${i.qty}`).join(', ').slice(0, 600) : str(body.machine, 120);
   // "Entry by": who raised the request. Must be a name from the sheet's "Made By" column when that list exists.
   let entryBy = str(body.entryBy, 80);
@@ -387,7 +389,7 @@ function updateDelivery(d, body) {
   if (d.status === 'cancelled') return { error: 'This delivery was cancelled' };
   if (d.status === 'done') return { error: 'This job is completed. Reopen it first to change it.' };
   if (d.date < today()) return { error: 'Past deliveries cannot be changed' };
-  const r = readDelivery({ ...body, type: body.type || d.type, parentId: body.parentId === undefined ? d.parentId : body.parentId }, d.unitId);
+  const r = readDelivery({ ...body, type: body.type || d.type, parentId: body.parentId === undefined ? d.parentId : body.parentId }, d.unitId, { oldItems: d.items || [] });
   if (r.error) return r;
   if (r.value.type === 'loading' && d.type !== 'loading') { const b = loadingBlock(d.unitId, d.id); if (b) return b; }
   const oldDate = d.date;
@@ -492,7 +494,7 @@ function completeDelivery(d, body, by) {
         notes: str(body.serviceNotes, 500),
       },
       d.unitId,
-      { lenientEntry: true } // older jobs may have no "Entry by"
+      { lenientEntry: true, oldItems: d.items || [] } // older jobs may have no "Entry by"
     );
     if (service.error) return { error: 'Service: ' + service.error };
   }
@@ -1241,10 +1243,15 @@ if (!db().settings.cut814dispatchOff) {
 // mistake like "T15~CH3" for "TP150~CH3" is caught at once.
 // which = 'assembly': machines to assemble need an assembly rate; 'any': godown stock needs an
 // assembly or a dispatch rate.
-function rateMissing(model, which = 'assembly') {
-  if (!model || ASM.hasRate(db(), model, which)) return '';
-  return `No ${which === 'assembly' ? 'assembly ' : ''}incentive is set for model "${model}". Pick the exact model name from the list – entry is allowed only for models that have an incentive rate. If it is a new model, the admin or a team leader must add its rate first.`;
+// A model may be entered anywhere (jobs, bending, fab, painting, assembly, stock) only when it has
+// BOTH an assembly incentive rate and a dispatch incentive rate – otherwise the chain breaks later.
+function rateMissing(model) {
+  if (!model) return '';
+  const need = [!ASM.hasRate(db(), model, 'assembly') ? 'assembly incentive' : '', !dispatchRateIn(model) ? 'dispatch incentive' : ''].filter(Boolean);
+  if (!need.length) return '';
+  return `No ${need.join(' and no ')} rate is set for model "${model}". Pick the exact model name from the list – entry is allowed only for models that have both an assembly and a dispatch incentive rate. If it is a new model, the admin must add its rates first (🛠️ Assembly → incentive lists).`;
 }
+const dispatchRateIn = (model) => (asmSettings().dispatchIncentives || []).some((x) => ASM.sameRate(x.model, model));
 function canonModel(typed) {
   const t = str(typed, 120);
   if (!t) return t;
@@ -2171,7 +2178,7 @@ function addOldStock(body, by, role, creator) {
   if (!liveUnit(unitId)) return { error: 'Choose the unit' };
   const model = canonModel(body.model);
   if (!model) return { error: 'Enter the model no.' };
-  { const miss = rateMissing(model, 'any'); if (miss) return { error: miss }; }
+  { const miss = rateMissing(model); if (miss) return { error: miss }; }
   const qty = parseInt(body.qty, 10);
   if (!(qty >= 1 && qty <= 200)) return { error: 'Quantity must be 1 to 200' };
   // compulsory: plain godown stock, or already booked for a client (party name compulsory)
@@ -2198,7 +2205,7 @@ app.post('/api/godown/edit-model', (req, res) => {
   const model = canonModel(req.body.model);
   if (!model) return bad(res, 'Enter the correct model no.');
   if (model === from) return bad(res, 'The model no. is the same');
-  { const miss = rateMissing(model, 'any'); if (miss) return bad(res, miss); }
+  { const miss = rateMissing(model); if (miss) return bad(res, miss); }
   const inGodown = db().assembly.filter((m) => m.unitId === unitId && m.model === from && m.status === 'done' && m.location === 'godown');
   if (!inGodown.length) return bad(res, 'No machine of this model in that godown');
   // only the login that made the entry (or the admin) can correct it
@@ -2370,7 +2377,7 @@ function fabAdd(body, by, creator) {
   if (!unit) return { error: 'Choose the unit – fab is shared only between that unit\'s fab leaders' };
   const model = canonModel(body.model);
   if (!model) return { error: 'Enter the model no.' };
-  { const miss = fabRateMissing(model); if (miss) return { error: miss }; }
+  { const miss = fabRateMissing(model) || rateMissing(model); if (miss) return { error: miss }; }
   const qty = parseInt(body.qty, 10);
   if (!(qty >= 1 && qty <= 50)) return { error: 'Quantity must be 1 to 50' };
   const now = new Date().toISOString();
@@ -2523,6 +2530,7 @@ function bendAdd(body, by, creator) {
   if (!unit) return { error: 'Choose the unit – bending is shared only between that unit\'s bending leaders' };
   const model = canonModel(body.model);
   if (!model) return { error: 'Enter the model no.' };
+  { const miss = rateMissing(model); if (miss) return { error: miss }; } // assembly + dispatch rates needed
   const qty = parseInt(body.qty, 10);
   if (!(qty >= 1 && qty <= 50)) return { error: 'Quantity must be 1 to 50' };
   const now = new Date().toISOString();
@@ -3226,7 +3234,7 @@ admin.post(['/fab/correct', '/bend/correct'], (req, res) => {
   const newModel = canonModel(req.body.newModel);
   if (!newModel) return bad(res, 'Enter the correct model no.');
   if (newModel === model) return bad(res, 'The model no. is the same');
-  if (!isBend) { const miss = fabRateMissing(newModel); if (miss) return bad(res, miss); }
+  { const miss = (!isBend && fabRateMissing(newModel)) || rateMissing(newModel); if (miss) return bad(res, miss); }
   for (const m of list.slice(0, qty)) { (m.edits = m.edits || []).push({ at, by: 'admin', model: { from: m.model, to: newModel } }); m.model = newModel; }
   store.save();
   res.json({ ok: true, changed: qty, model: newModel });
