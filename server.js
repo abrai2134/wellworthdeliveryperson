@@ -2157,6 +2157,13 @@ function loaderOrder() {
 }
 admin.get('/godown', (req, res) => res.json({ loaderList: db().settings.loaders || [], loaderOrder: loaderOrder(), loaderUnits: db().units.filter((u) => !u.deleted && isLoaderUnit(u.id)).map((u) => u.id), loaderNames: loaderNames(), stock: ASM.stock(db()), units: db().units.filter((u) => u.active && !u.deleted).map((u) => ({ id: u.id, name: u.name })), history: godownHistory() }));
 admin.post('/godown/send', (req, res) => send(res, sendFromGodown(req.body, { name: 'admin', dispatcherId: 'admin', isAdmin: true })));
+// One time: open jobs limited to some units get their people picked again from those units only
+if (!db().settings.onlyUnitsFixV1) {
+  const dates = [...new Set(db().deliveries.filter((d) => d.date >= today() && S.isOpen(d) && (d.onlyUnits || []).length).map((d) => d.date))];
+  for (const dt of dates) S.repairDate(db(), dt);
+  db().settings.onlyUnitsFixV1 = true;
+  store.save();
+}
 // One time: admin client dispatches / transfers of the last 2 months get the same incentive as others
 if (!db().settings.adminDispatchV1) {
   const since = new Date(Date.now() - 62 * 86400000).toISOString();
