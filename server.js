@@ -3006,13 +3006,33 @@ function allocRecent(unitId) {
   for (const m of db().assembly) {
     if (!m.allocatedAt || m.allocatedAt < since || (unitId && m.unitId !== unitId) || m.status === 'cancelled') continue;
     const k = [m.allocatedAt.slice(0, 16), m.allocatedBy || '', m.model, m.unitId].join('|');
-    const x = (g[k] ||= { at: m.allocatedAt, by: m.allocatedBy || '', model: m.model, unitName: unitName(m.unitId), qty: 0, given: {} });
+    const x = (g[k] ||= { at: m.allocatedAt, by: m.allocatedBy || '', model: m.model, unitId: m.unitId, unitName: unitName(m.unitId), qty: 0, given: {}, parts: {} });
     x.qty++;
     const n = m.leaderId ? personName(m.leaderId) || '?' : '⏳ waiting (leaders full)';
     x.given[n] = (x.given[n] || 0) + 1;
+    const pt = (x.parts[m.leaderId || ''] ||= { name: n, leaderId: m.leaderId || '', ids: [] }); pt.ids.push(m.id); // for the admin's ✎ Change
   }
-  return Object.values(g).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 80);
+  return Object.values(g).map((x) => ({ ...x, parts: Object.values(x.parts) })).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 80);
 }
+// Admin: change the team leader a painting machine was allocated to (✎ Change in the 7-day list)
+admin.post('/assembly/alloc/change', (req, res) => {
+  const ids = Array.isArray(req.body.ids) ? req.body.ids.map((x) => str(x, 40)) : [];
+  const to = db().people.find((p) => p.id === str(req.body.toLeaderId) && p.role === 'leader' && p.active && !p.deleted);
+  if (!to) return bad(res, 'Choose the team leader');
+  const list = db().assembly.filter((m) => ids.includes(m.id) && !['cancelled'].includes(m.status) && m.location !== 'dispatched');
+  if (!list.length) return bad(res, 'Those machines cannot be changed any more (dispatched or removed) – refresh the page');
+  const at = new Date().toISOString();
+  for (const m of list) {
+    (m.edits = m.edits || []).push({ at, by: 'admin', leader: { from: m.leaderId || null, to: to.id } });
+    m.leaderId = to.id; m.manual = true;
+    if (m.status === 'waiting') { m.status = 'assigned'; m.assignedAt = at; }
+    if (m.status === 'done') m.incentive = asmIncentive(m.model, to.id); // the new team leader gets the incentive
+    if (to.unitId && m.unitId !== to.unitId) m.unitId = to.unitId;
+  }
+  asmAssign();
+  store.save();
+  res.json({ ok: true, changed: list.length, name: to.name });
+});
 // "Allocate": share the arrived machines fairly between the unit's team leaders (as before).
 function allocateArrived(unitId, model, by) {
   const all = db().assembly.filter((m) => m.status === 'arrived' && m.unitId === unitId && (!model || m.model === model));

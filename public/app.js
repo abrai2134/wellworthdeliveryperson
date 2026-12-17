@@ -1549,9 +1549,26 @@ function allocRecentHtml(list) {
   if (!(list || []).length) return '';
   return `<details class="card section"><summary><b>🕒 Allocated from painting – last 7 days (${list.length})</b> <span class="small muted">· when, by whom, given to whom</span></summary>
     <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>When</th><th>Allocated by</th><th>Model no.</th><th>Unit</th><th class="num">Qty</th><th>Given to</th></tr></thead><tbody>
-    ${list.map((x) => `<tr><td class="small">${esc(fmtTime(x.at))}</td><td>${esc(x.by)}</td><td>${esc(x.model)}</td><td>${esc(x.unitName)}</td><td class="num"><b>${x.qty}</b></td><td class="small">${Object.entries(x.given).map(([n, c]) => `${esc(n)} × ${c}`).join('<br>')}</td></tr>`).join('')}
+    ${list.map((x) => `<tr><td class="small">${esc(fmtTime(x.at))}</td><td>${esc(x.by)}</td><td>${esc(x.model)}</td><td>${esc(x.unitName)}</td><td class="num"><b>${x.qty}</b></td><td class="small">${(x.parts || []).map((pt) => `${esc(pt.name)} × ${pt.ids.length}${state.me && state.me.role === 'admin' ? ` <button class="link small" data-alloc-change="${esc(pt.ids.join(','))}" data-unit="${esc(x.unitId || '')}" data-name="${esc(pt.name)}" data-model="${esc(x.model)}">✎ Change</button>` : ''}`).join('<br>') || Object.entries(x.given).map(([n, c]) => `${esc(n)} × ${c}`).join('<br>')}</td></tr>`).join('')}
     </tbody></table></div></details>`;
 }
+// admin: ✎ Change – give allocated machines to another team leader
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-alloc-change]');
+  if (!b) return;
+  const ids = b.dataset.allocChange.split(',');
+  const leaders = A().people.filter((p) => p.role === 'leader' && p.active && !p.deleted).sort((p, q) => (p.unitId === b.dataset.unit ? 0 : 1) - (q.unitId === b.dataset.unit ? 0 : 1) || p.name.localeCompare(q.name));
+  openModal(`<h2>✎ Change team leader</h2><div class="muted">⚙️ ${esc(b.dataset.model)} · given to <b>${esc(b.dataset.name)}</b> (${ids.length})</div>
+    <label>Give to *</label><select name="to" required><option value="">— choose —</option>${leaders.map((p) => `<option value="${esc(p.id)}">${p.unitId === b.dataset.unit ? '' : '🏢 ' + esc(p.unitName || '') + ' – '}${esc(p.name)}</option>`).join('')}</select>
+    <label>How many? *</label><input name="qty" type="number" min="1" max="${ids.length}" value="${ids.length}" required>
+    <div class="actions"><button value="cancel">Cancel</button><button class="primary" value="ok">Save</button></div>`,
+  async (fd) => {
+    if (!fd.get('to')) throw new Error('Choose the team leader');
+    const n = Math.max(1, Math.min(ids.length, Number(fd.get('qty')) || 1));
+    const r = await api('/admin/assembly/alloc/change', { method: 'POST', body: { ids: ids.slice(0, n), toLeaderId: fd.get('to') } });
+    toast(`${r.changed} given to ${r.name}`); render();
+  });
+});
 // Machines arrived from painting, not given out yet. url: where Allocate posts (null = no button).
 function arrivedHtml(list, url, unitId) {
   if (!list || !list.length) return '';
