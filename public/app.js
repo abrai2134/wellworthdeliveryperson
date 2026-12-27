@@ -1628,7 +1628,8 @@ document.addEventListener('click', (e) => {
   const [unitId, max] = b.dataset.arrivedQty.split('|');
   const model = b.dataset.model;
   openModal(`<h2>✎ Quantity – arrived from painting</h2><div class="muted">⚙️ ${esc(model)} · now <b>${max}</b></div>
-    <label>Correct quantity *</label><input name="qty" type="number" min="0" max="999" value="${esc(max)}" required>
+    <label>How many should STAY at this unit? *</label><input name="qty" type="number" min="0" max="999" value="${esc(max)}" required>
+    <div class="small muted">Example: ${max} arrived but none should be here → enter <b>0</b> (all ${max} go back to painting / are cancelled). Only 1 is right → enter <b>1</b>.</div>
     <div id="aq-less"><label>The extra machines *</label>
       <div class="row"><label class="check"><input type="radio" name="action" value="back" checked> ↩ Back to painting (Out pressed by mistake)</label><label class="check"><input type="radio" name="action" value="cancel"> ✕ Cancel (wrong entry)</label></div></div>
     <div class="small muted">Higher = more machines are added as arrived.</div>
@@ -1637,6 +1638,7 @@ document.addEventListener('click', (e) => {
   async (fd) => {
     if (!String(fd.get('reason') || '').trim()) throw new Error('Write the reason');
     const n = Number(fd.get('qty'));
+    if (n === Number(max)) throw new Error(`Nothing changes – lower the number (e.g. 0 to send all ${max} back), or raise it to add more`);
     if (n < Number(max) && !confirm(`${fd.get('action') === 'back' ? 'Send back to painting' : 'Cancel'} ${Number(max) - n} × ${model}?`)) return;
     const r = await api('/admin/assembly/arrived/qty', { method: 'POST', body: { unitId, model, qty: n, action: fd.get('action'), reason: fd.get('reason') } });
     toast(r.added ? `${r.added} added` : r.changed ? `${r.changed} ${r.back ? 'sent back to painting' : 'cancelled'}` : 'No change');
