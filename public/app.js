@@ -2731,6 +2731,8 @@ function fabCluster(c, who, kind = 'fab') {
   if (canWork && m.status === 'assigned') btns.push(`<button class="small" data-fab-start-many="${esc(ids)}">▶ Start${c.length > 1 ? ' ' + c.length : ''}</button>`);
   if (canWork && m.status === 'assigned' && kind === 'bend') btns.push(`<button class="small" data-fab-startco-many="${esc(ids)}" title="Bending done by the company – no bending rate for the leader">🏢 Start by company${c.length > 1 ? ' ' + c.length : ''}</button>`);
   if (canWork && (m.status === 'assigned' || m.status === 'started')) btns.push(`<button class="small primary" data-fab-done-many="${esc(ids)}" data-model="${esc(m.model)}">✓ ${L.done}${c.length > 1 ? '…' : ''}</button>`);
+  // admin: ✎ Correct the model no. (or remove) right on the line
+  if (who === 'admin' && m.status !== 'done') btns.push(`<button class="small" data-fab-correct="${esc(m.leader ? m.leader.id : '')}|${esc(m.unitId || '')}|${c.length}" data-model="${esc(m.model)}" data-name="${esc(m.leader ? m.leader.name : 'Waiting')}" data-kind="${kind}">✎ Correct</button>`);
   const when = m.status === 'done' ? fmtTime(m.completedAt) : m.status === 'started' ? 'started ' + ageText(m.startedAt) : m.status === 'waiting' ? 'waiting ' + ageText(m.createdAt) : 'given ' + ageText(m.assignedAt);
   return `<details class="done-row asm-row asm-cluster"><summary>
       <span class="badge ${cls} asm-dot">${m.status === 'done' ? '✓' : m.status === 'started' ? '🔨' : m.status === 'waiting' ? '⏳' : '•'}</span>
