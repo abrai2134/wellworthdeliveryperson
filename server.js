@@ -1420,7 +1420,7 @@ unit.get('/assembly', (req, res) => {
     // open work only – assembled machines are shown to the admin only
     // open work + assembled machines still in this unit's godown (gone once transferred or dispatched)
     items: asmList((m) => asmUnitOf(m) === req.user.id && m.source !== 'stock' && (!['cancelled', 'done', 'arrived'].includes(m.status) || inOwnGodown(m))),
-    arrived: arrivedOf(req.user.id),
+    arrived: (autoAllocateOld(), arrivedOf(req.user.id)),
     allocRecent: allocRecent(req.user.id),
     leaders: ASM.leadersOf(db(), req.user.id).map((p) => ({ id: p.id, name: p.name, pending: ASM.pendingOf(db(), p.id) })),
     maxPending: asmSettings().maxPending,
@@ -1445,7 +1445,7 @@ app.get('/api/staff/assembly', need('staff'), (req, res) => {
     isLeader: p.role === 'leader',
     // own machines, plus machines this leader entered (so a wrong entry can be corrected)
     // open work only (assembled machines: admin only)
-    arrived: p.role === 'leader' ? arrivedOf(p.unitId) : [],
+    arrived: p.role === 'leader' ? (autoAllocateOld(), arrivedOf(p.unitId)) : [],
     allocRecent: p.role === 'leader' ? allocRecent(p.unitId) : [],
     items: asmList((m) => (!['cancelled', 'done', 'arrived'].includes(m.status) || (p.role === 'leader' && m.leaderId === p.id && inOwnGodown(m))) && (m.leaderId === p.id || m.installerId === p.id || m.helperId === p.id || (m.creator && m.creator.role === 'staff' && m.creator.id === p.id))),
     unitId: p.unitId,
@@ -1623,7 +1623,7 @@ admin.get('/assembly', (req, res) => {
   const from = isValid(req.query.from) ? req.query.from : addDays(today(), -30);
   res.json({
     // admin only: the divert deduction amounts
-    arrived: db().units.filter((u) => !u.deleted).map((u) => ({ unitId: u.id, unitName: u.name, models: arrivedOf(u.id) })).filter((u) => u.models.length),
+    arrived: (autoAllocateOld(), db().units.filter((u) => !u.deleted).map((u) => ({ unitId: u.id, unitName: u.name, models: arrivedOf(u.id) })).filter((u) => u.models.length)),
     allocRecent: allocRecent(null),
     items: asmList((m) => !['cancelled', 'arrived'].includes(m.status) && (m.status !== 'done' || (m.completedAt || '').slice(0, 10) >= from))
       .map((v) => { const m = db().assembly.find((x) => x.id === v.id); return { ...v, diverts: v.diverts.map((d, i) => ({ ...d, amount: ((m.diverts || [])[i] || {}).amount || 0 })) }; }),
@@ -3040,6 +3040,18 @@ admin.post('/assembly/alloc/change', (req, res) => {
   store.save();
   res.json({ ok: true, changed: list.length, name: to.name });
 });
+// Machines that arrived from painting and were not allocated within 24 hours are allocated
+// automatically (checked every 30 minutes and whenever an assembly page is opened).
+function autoAllocateOld() {
+  const limit = new Date(Date.now() - 24 * 3600000).toISOString();
+  const old = db().assembly.filter((m) => m.status === 'arrived' && (m.arrivedAt || '') < limit && !rateMissing(m.model) && liveUnit(m.unitId));
+  if (!old.length) return 0;
+  const at = new Date().toISOString();
+  for (const m of old) { m.status = 'waiting'; m.allocatedAt = at; m.allocatedBy = 'auto (not allocated in 24 hrs)'; }
+  asmAssign();
+  store.save();
+  return old.length;
+}
 // "Allocate": share the arrived machines fairly between the unit's team leaders (as before).
 function allocateArrived(unitId, model, by) {
   const all = db().assembly.filter((m) => m.status === 'arrived' && m.unitId === unitId && (!model || m.model === model));
@@ -3475,6 +3487,8 @@ if (require.main === module) {
   const auto = () => syncSheet().then((r) => r.error && db().sheet.scriptUrl + db().sheet.sheetLink && console.log('Sheet sync:', r.error));
   setTimeout(auto, 5000);
   setInterval(auto, 3 * 60 * 60 * 1000);
+  setTimeout(autoAllocateOld, 8000);
+  setInterval(autoAllocateOld, 30 * 60 * 1000); // painting machines not allocated in 24 hrs
 }
 
 module.exports = app;
