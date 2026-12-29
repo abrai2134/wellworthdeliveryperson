@@ -2458,7 +2458,7 @@ function refreshBendAmounts() {
 }
 // Machines entered for bending in the last 7 days: when, by whom, and to whom they were given
 function bendRecent(unitId) {
-  const since = new Date(Date.now() - 7 * 86400000).toISOString();
+  const since = new Date(Date.now() - 30 * 86400000).toISOString();
   const g = {};
   for (const m of db().bend) {
     if ((m.createdAt || '') < since || (unitId && m.unitId !== unitId) || m.status === 'cancelled') continue;
@@ -2468,7 +2468,7 @@ function bendRecent(unitId) {
     const n = m.leaderId ? personName(m.leaderId) || '?' : '⏳ waiting';
     x.given[n] = (x.given[n] || 0) + 1;
   }
-  return Object.values(g).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 60);
+  return Object.values(g).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 300);
 }
 function bendBoard(month) {
   const done = db().bend.filter((m) => m.status === 'done' && (m.completedAt || '').slice(0, 7) === month);
@@ -3008,7 +3008,7 @@ admin.post('/assembly/arrived/move', (req, res) => {
 admin.post('/assembly/arrived/correct', (req, res) => send(res, correctModel(arrivedList(str(req.body.unitId), str(req.body.model, 120)), req.body.newModel, req.body.qty, 'admin')));
 // Machines from painting allocated in the last 7 days: when, by whom, to which team leader
 function allocRecent(unitId) {
-  const since = new Date(Date.now() - 7 * 86400000).toISOString();
+  const since = new Date(Date.now() - 30 * 86400000).toISOString();
   const g = {};
   for (const m of db().assembly) {
     if (!m.allocatedAt || m.allocatedAt < since || (unitId && m.unitId !== unitId) || m.status === 'cancelled') continue;
@@ -3019,7 +3019,7 @@ function allocRecent(unitId) {
     x.given[n] = (x.given[n] || 0) + 1;
     const pt = (x.parts[m.leaderId || ''] ||= { name: n, leaderId: m.leaderId || '', ids: [] }); pt.ids.push(m.id); // for the admin's ✎ Change
   }
-  return Object.values(g).map((x) => ({ ...x, parts: Object.values(x.parts) })).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 80);
+  return Object.values(g).map((x) => ({ ...x, parts: Object.values(x.parts) })).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 300);
 }
 // Admin: change the team leader a painting machine was allocated to (✎ Change in the 7-day list)
 admin.post('/assembly/alloc/change', (req, res) => {

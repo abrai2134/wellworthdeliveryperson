@@ -1544,10 +1544,10 @@ function adminSettings(main) {
 }
 
 // ---------- assembly (shared by admin / unit / team leader) ----------
-// 🕒 Machines from painting allocated in the last 7 days: when, by whom, given to whom
+// 🕒 Machines from painting allocated in the last 30 days: when, by whom, given to whom
 function allocRecentHtml(list) {
   if (!(list || []).length) return '';
-  return `<details class="card section"><summary><b>🕒 Allocated from painting – last 7 days (${list.length})</b> <span class="small muted">· when, by whom, given to whom</span></summary>
+  return `<details class="card section"><summary><b>🕒 Allocated from painting – last 30 days (${list.length})</b> <span class="small muted">· when, by whom, given to whom</span></summary>
     <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>When</th><th>Allocated by</th><th>Model no.</th><th>Unit</th><th class="num">Qty</th><th>Given to</th></tr></thead><tbody>
     ${list.map((x) => `<tr><td class="small">${esc(fmtTime(x.at))}</td><td>${esc(x.by)}</td><td>${esc(x.model)}</td><td>${esc(x.unitName)}</td><td class="num"><b>${x.qty}</b></td><td class="small">${(x.parts || []).map((pt) => `${esc(pt.name)} × ${pt.ids.length}${state.me && state.me.role === 'admin' ? ` <button class="link small" data-alloc-change="${esc(pt.ids.join(','))}" data-unit="${esc(x.unitId || '')}" data-name="${esc(pt.name)}" data-model="${esc(x.model)}">✎ Change</button>` : ''}`).join('<br>') || Object.entries(x.given).map(([n, c]) => `${esc(n)} × ${c}`).join('<br>')}</td></tr>`).join('')}
     </tbody></table></div></details>`;
@@ -3218,7 +3218,7 @@ async function renderBendStaff() {
 // 🕒 Machines entered for bending (7 days): when, by whom, given to whom
 function bendRecentHtml(list) {
   if (!(list || []).length) return '';
-  return `<details class="card section"><summary><b>🕒 Machines entered – last 7 days (${list.length})</b> <span class="small muted">· when, by whom, given to whom</span></summary>
+  return `<details class="card section"><summary><b>🕒 Machines entered – last 30 days (${list.length})</b> <span class="small muted">· when, by whom, given to whom</span></summary>
     <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>When</th><th>Entered by</th><th>Model no.</th><th>Unit</th><th class="num">Qty</th><th>Given to</th></tr></thead><tbody>
     ${list.map((x) => `<tr><td class="small">${esc(fmtTime(x.at))}</td><td>${esc(x.by)}</td><td>${esc(x.model)}</td><td>${esc(x.unitName)}</td><td class="num"><b>${x.qty}</b></td><td class="small">${Object.entries(x.given).map(([n, c]) => `${esc(n)} × ${c}`).join('<br>')}</td></tr>`).join('')}
     </tbody></table></div></details>`;
