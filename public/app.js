@@ -1570,12 +1570,19 @@ document.addEventListener('click', (e) => {
   });
 });
 // Machines arrived from painting, not given out yet. url: where Allocate posts (null = no button).
+// ⏰ when the machines are allocated automatically (24 hours after they arrived)
+function autoNote(arrivedAt) {
+  if (!arrivedAt) return '';
+  const t = new Date(new Date(arrivedAt).getTime() + 24 * 3600000);
+  const hrs = Math.round((t - Date.now()) / 3600000);
+  return `<span class="small" style="color:#b45309">⏰ Not allocated by <b>${esc(fmtTime(t.toISOString()))}</b> → auto-allocated${hrs > 0 ? ` (in about ${hrs} hr${hrs === 1 ? '' : 's'})` : ' (very soon)'}</span>`;
+}
 function arrivedHtml(list, url, unitId) {
   if (!list || !list.length) return '';
   const total = list.reduce((t, x) => t + x.qty, 0);
   return `<div class="card section" style="border-color:#f0c36d"><div class="row"><h3 style="margin:0">🎨 Arrived from painting – ${total} machine${total === 1 ? '' : 's'} not given out yet</h3><div class="spacer"></div>${url ? `<button class="primary small" data-allocate="${esc(url)}|${esc(unitId || '')}|">⚖️ Allocate all</button>` : ''}</div>
-    ${list.map((x) => `<div class="godown-row"><span class="dr-main"><b>${esc(x.model)}</b>${(x.entries || []).length ? `<span class="small muted">${x.entries.map((e) => `${esc(e.text)} · <span class="nowrap">🕒 ${esc(fmtTime(e.at + ':00Z'))}</span>${x.entries.length > 1 || e.qty > 1 ? ` × ${e.qty}` : ''}`).join('<br>')}</span>` : `<span class="small muted">arrived ${esc(fmtTime(x.oldest))}</span>`}</span><span class="godown-qty">${x.qty}</span>${url && url.startsWith('/admin') ? `<button class="small nowrap danger" data-arrived-qty="${esc(unitId || '')}|${x.qty}" data-model="${esc(x.model)}">✎ Qty</button> ` : ''}${url && url.startsWith('/admin') ? `<button class="small nowrap" data-arrived-move="${esc(unitId || '')}|${x.qty}" data-model="${esc(x.model)}">🏢 Unit</button> ` : ''}${url ? `<button class="small nowrap" data-arrived-fix="${esc(url.replace('/allocate', '/arrived/correct'))}|${esc(unitId || '')}|${x.qty}" data-model="${esc(x.model)}">✎ Correct</button> ` : ''}${url ? `<button class="small nowrap" data-allocate="${esc(url)}|${esc(unitId || '')}|${esc(x.model)}">⚖️ Allocate</button>` : ''}</div>`).join('')}
-    ${url ? '<div class="small muted" style="margin-top:6px">Allocate shares them fairly between the team leaders (fewest open first), with an installation person and a helper. Not allocated within 24 hours → allocated automatically.</div>' : '<div class="small muted" style="margin-top:6px">A team leader of this unit presses ⚖️ Allocate to share them out.</div>'}</div>`;
+    ${list.map((x) => `<div class="godown-row"><span class="dr-main"><b>${esc(x.model)}</b>${(x.entries || []).length ? `<span class="small muted">${x.entries.map((e) => `<b>🕒 Arrived ${esc(fmtTime(e.at + ':00Z'))}</b> · ${esc(e.text)}${x.entries.length > 1 || e.qty > 1 ? ` × ${e.qty}` : ''}`).join('<br>')}</span>` : `<span class="small muted">🕒 Arrived ${esc(fmtTime(x.oldest))}</span>`}${autoNote(x.oldest)}</span><span class="godown-qty">${x.qty}</span>${url && url.startsWith('/admin') ? `<button class="small nowrap danger" data-arrived-qty="${esc(unitId || '')}|${x.qty}" data-model="${esc(x.model)}">✎ Qty</button> ` : ''}${url && url.startsWith('/admin') ? `<button class="small nowrap" data-arrived-move="${esc(unitId || '')}|${x.qty}" data-model="${esc(x.model)}">🏢 Unit</button> ` : ''}${url ? `<button class="small nowrap" data-arrived-fix="${esc(url.replace('/allocate', '/arrived/correct'))}|${esc(unitId || '')}|${x.qty}" data-model="${esc(x.model)}">✎ Correct</button> ` : ''}${url ? `<button class="small nowrap" data-allocate="${esc(url)}|${esc(unitId || '')}|${esc(x.model)}">⚖️ Allocate</button>` : ''}</div>`).join('')}
+    ${url ? '<div class="small muted" style="margin-top:6px">Allocate shares them fairly between the team leaders (fewest open first), with an installation person and a helper. Not allocated within 24 hours → allocated automatically.</div>' : '<div class="small muted" style="margin-top:6px">A team leader of this unit presses ⚖️ Allocate to share them out. Not allocated within 24 hours → allocated automatically.</div>'}</div>`;
 }
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-allocate]');
