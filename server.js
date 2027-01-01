@@ -2360,6 +2360,7 @@ function fabView(m) {
     createdAt: m.createdAt, createdBy: m.createdBy || '', assignedAt: m.assignedAt || null, startedAt: m.startedAt || null,
     completedAt: m.completedAt || null, note: m.note || '', cancelReason: m.cancelReason || '', edits: m.edits || [],
     paintVendor: m.paintVendor || '', // painting vendor chosen at Fab done
+    bookedParty: m.bookedParty || '', // booked for a client already in fab / bending
   };
 }
 // Fab contractor rate per model (exact model name, like the assembly incentive).
@@ -2428,7 +2429,7 @@ function fabDone(m, body, by) {
   }
   if (body.startedAt || body.completedAt) m.timesEditedBy = by;
   m.paintVendor = vendor;
-  db().painting.push({ id: newId('pnt'), fabId: m.id, unitId: m.unitId || null, model: m.model, status: 'coming', fromFab: true, createdAt: m.completedAt, vendor });
+  db().painting.push({ id: newId('pnt'), fabId: m.id, unitId: m.unitId || null, model: m.model, status: 'coming', fromFab: true, createdAt: m.completedAt, vendor, ...(m.bookedParty ? { bookedParty: m.bookedParty } : {}) });
   fabAssign();
   store.save();
   return { value: m };
@@ -2782,8 +2783,9 @@ function paintingView() {
   // where each machine came from, when, and who made the entry
   const entry = (x) => {
     const f = x.fabId ? db().fab.find((m) => m.id === x.fabId) : null;
-    const fromFab = (f ? `from fab · ${unitName(f.unitId) ? unitName(f.unitId) + ' – ' : ''}${personName(f.leaderId) || '?'} (fab done by ${f.doneBy || '?'})` : '') + (x.vendor ? ` · 🎨 vendor ${x.vendor}` : '');
-    const made = x.madeBy ? ` · ${x.unitId ? unitName(x.unitId) + ' – ' : ''}made by ${x.madeBy}` : x.unitId && !f ? ' · ' + unitName(x.unitId) : '';
+    const bk = x.bookedParty ? ` · 👤 booked: ${x.bookedParty}` : '';
+    const fromFab = (f ? `from fab · ${unitName(f.unitId) ? unitName(f.unitId) + ' – ' : ''}${personName(f.leaderId) || '?'} (fab done by ${f.doneBy || '?'})` : '') + (x.vendor ? ` · 🎨 vendor ${x.vendor}` : '') + bk;
+    const made = (x.madeBy ? ` · ${x.unitId ? unitName(x.unitId) + ' – ' : ''}made by ${x.madeBy}` : x.unitId && !f ? ' · ' + unitName(x.unitId) : '') + (x.bookedParty ? ` · 👤 booked: ${x.bookedParty}` : '');
     if (x.status === 'coming') return { text: x.addedBy && !f ? `🏭 added by ${x.addedBy}${made}${x.vendor ? ' · 🎨 vendor ' + x.vendor : ''}${x.note ? ' – ' + x.note : ''}` : `🏭 ${fromFab || 'from fab'}`, at: String(x.createdAt || '').slice(0, 16) };
     return { text: x.fromFab ? `⬇ In by ${x.inBy || '?'} · ${x.addedBy && !f ? `added by ${x.addedBy}${made}${x.vendor ? ' · 🎨 vendor ' + x.vendor : ''}` : fromFab || 'from fab'}` : `⬇ Added directly by ${x.inBy || '?'} (not from fab)${made}${x.vendor ? ' · 🎨 vendor ' + x.vendor : ''}${x.note ? ' – ' + x.note : ''}`, at: String(x.inAt || '').slice(0, 16) };
   };
@@ -2868,7 +2870,7 @@ function paintOut(body, by, creator) {
   if (rateMissing(model)) return { error: `Model "${model}" has no assembly incentive rate – correct the model no. first (✎ Correct)` };
   const at = new Date().toISOString();
   for (const x of list.slice(0, qty)) {
-    const m = { id: newId('asm'), unitId: unit.id, model, status: 'arrived', arrivedAt: at, source: 'paint', paintId: x.id, createdAt: at, createdBy: by, creator, entryBy: `${by} (painting)`, note: str(body.note, 200) };
+    const m = { id: newId('asm'), unitId: unit.id, model, status: 'arrived', arrivedAt: at, source: 'paint', paintId: x.id, createdAt: at, createdBy: by, creator, entryBy: `${by} (painting)`, note: str(body.note, 200), ...(x.bookedParty ? { bookedParty: x.bookedParty } : {}) };
     db().assembly.push(m);
     Object.assign(x, { status: 'out', outAt: at, outBy: by, toUnitId: unit.id, asmId: m.id });
   }
@@ -2889,7 +2891,7 @@ function arrivedOf(unitId) {
     const px = m.paintId && db().painting.find((x) => x.id === m.paintId);
     const fx = px && px.fabId && db().fab.find((f) => f.id === px.fabId);
     const whose = fx ? ` · from fab ${unitName(fx.unitId) ? unitName(fx.unitId) + ' – ' : ''}${personName(fx.leaderId) || '?'}` : px && px.madeBy ? ` · made by ${px.madeBy}` : '';
-    const text = m.source === 'direct' ? `➕ added directly by Admin (not from painting)${m.note ? ' – ' + m.note : ''}` : `⬆ out of painting by ${m.createdBy === 'admin' ? 'Admin' : `${m.createdBy || '?'}${login ? ` (${login})` : ''}`}${whose}${px && px.vendor ? ' · 🎨 vendor ' + px.vendor : ''}`;
+    const text = m.source === 'direct' ? `➕ added directly by Admin (not from painting)${m.note ? ' – ' + m.note : ''}` : `⬆ out of painting by ${m.createdBy === 'admin' ? 'Admin' : `${m.createdBy || '?'}${login ? ` (${login})` : ''}`}${whose}${px && px.vendor ? ' · 🎨 vendor ' + px.vendor : ''}${m.bookedParty ? ' · 👤 booked: ' + m.bookedParty : ''}`;
     const at = String(m.arrivedAt || '').slice(0, 16);
     (x.entries[text + '|' + at] ||= { text, at, qty: 0 }).qty++;
   }
@@ -3288,6 +3290,28 @@ admin.post(['/fab/correct', '/bend/correct'], (req, res) => {
   for (const m of list.slice(0, qty)) { (m.edits = m.edits || []).push({ at, by: 'admin', model: { from: m.model, to: newModel } }); m.model = newModel; }
   store.save();
   res.json({ ok: true, changed: qty, model: newModel });
+});
+// 👤 Book fab machines for a client already in fab (the booking goes on to painting, assembly and godown)
+function fabBook(body, by, unitId) {
+  const leaderId = str(body.leaderId);
+  const model = str(body.model, 120);
+  const from = str(body.fromParty, 120); // '' = machines not booked yet
+  const party = str(body.party, 120);
+  const list = db().fab.filter((m) => FAB.OPEN.includes(m.status) && (m.leaderId || '') === leaderId && ASM.sameRate(m.model, model) && (m.bookedParty || '') === from && (!unitId || m.unitId === unitId) && (!body.unitId || m.unitId === str(body.unitId)));
+  if (!list.length) return { error: from ? `No machine booked for ${from} on this line` : 'No unbooked machine on this line' };
+  const n = Math.max(1, Math.min(list.length, parseInt(body.qty, 10) || 1));
+  const at = new Date().toISOString();
+  for (const m of list.slice(0, n)) { (m.edits = m.edits || []).push({ at, by, booking: { from: m.bookedParty || '', to: party } }); if (party) m.bookedParty = party; else delete m.bookedParty; }
+  store.save();
+  return { value: { id: '', changed: n } };
+}
+admin.post('/fab/book', (req, res) => { const r = fabBook(req.body, 'admin'); if (r.error) return bad(res, r.error); res.json({ ok: true, ...r.value }); });
+app.post('/api/staff/fab/book', need('staff'), (req, res) => {
+  const p = req.user.account;
+  if (p.role !== 'fabmanager') return bad(res, 'Only the fab manager (or admin) can book machines');
+  const r = fabBook(req.body, p.name + ' (fab manager)', p.unitId);
+  if (r.error) return bad(res, r.error);
+  res.json({ ok: true, ...r.value });
 });
 admin.post('/fab/move', (req, res) => { const r = fabMove(req.body, 'admin'); if (r.error) return bad(res, r.error); res.json({ ok: true, ...r.value }); });
 unit.post('/fab/move', (req, res) => { const r = fabMove(req.body, (req.user.account.name || req.user.account.username) + ' (unit)', req.user.id); if (r.error) return bad(res, r.error); res.json({ ok: true, ...r.value }); });

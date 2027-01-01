@@ -2740,7 +2740,7 @@ function fabGrouped(items, who, kind = 'fab') {
     const g = groups[n];
     const inFab = g.filter((m) => m.status === 'started').length;
     const clusters = {};
-    for (const m of g) (clusters[[m.status, m.model, m.forType || '', m.byCompany ? 'co' + (m.companyLeader || '') + '|' + (m.companyWorker || '') : ''].join('|')] ||= []).push(m);
+    for (const m of g) (clusters[[m.status, m.model, m.forType || '', m.bookedParty || '', m.byCompany ? 'co' + (m.companyLeader || '') + '|' + (m.companyWorker || '') : ''].join('|')] ||= []).push(m);
     const order = { started: 0, assigned: 1, waiting: 2, done: 3 };
     return `<div class="done-list asm-group"><div class="dl-head row"><span><b>${L.icon} ${esc(n)}</b> <span class="muted">· ${g.length} machine${g.length > 1 ? 's' : ''}${inFab ? ` · ${inFab} ${L.inWork.toLowerCase()}` : ''}</span></span><div class="spacer"></div>${shareButtons(fabShareText(`${L.Name} – ${n}`, g, kind))}</div>
       ${Object.values(clusters).sort((a, b) => order[a[0].status] - order[b[0].status] || a[0].model.localeCompare(b[0].model)).map((c) => fabCluster(c, who, kind)).join('')}</div>`;
@@ -2762,7 +2762,7 @@ function fabCluster(c, who, kind = 'fab') {
   const when = m.status === 'done' ? fmtTime(m.completedAt) : m.status === 'started' ? 'started ' + ageText(m.startedAt) : m.status === 'waiting' ? 'waiting ' + ageText(m.createdAt) : 'given ' + ageText(m.assignedAt);
   return `<details class="done-row asm-row asm-cluster"><summary>
       <span class="badge ${cls} asm-dot">${m.status === 'done' ? '✓' : m.status === 'started' ? '🔨' : m.status === 'waiting' ? '⏳' : '•'}</span>
-      <span class="dr-main"><b>${esc(m.model)}${c.length > 1 ? ` <span class="qty-tag">× ${c.length}</span>` : ''}${m.forType ? ` <span class="badge ${m.forType === 'contractor' ? 'w3' : 'w4'}">only ${m.forType === 'contractor' ? 'Contractor' : 'Payroll'}</span>` : ''}${m.byCompany ? ` <span class="badge w4">🏢 by company${m.companyLeader ? ' – 👷 ' + esc(m.companyLeader) : ''}${m.companyWorker ? (m.companyLeader ? ' + ' : ' – ') + esc(m.companyWorker) : ''}</span>` : ''}</b><span class="small muted">${L.helper ? (helpers ? '🧰 ' + esc(helpers) : 'no fab helper') : ''}</span></span>
+      <span class="dr-main"><b>${esc(m.model)}${c.length > 1 ? ` <span class="qty-tag">× ${c.length}</span>` : ''}${m.bookedParty ? ` <span class="badge warn">👤 ${esc(m.bookedParty)}</span>` : ''}${m.forType ? ` <span class="badge ${m.forType === 'contractor' ? 'w3' : 'w4'}">only ${m.forType === 'contractor' ? 'Contractor' : 'Payroll'}</span>` : ''}${m.byCompany ? ` <span class="badge w4">🏢 by company${m.companyLeader ? ' – 👷 ' + esc(m.companyLeader) : ''}${m.companyWorker ? (m.companyLeader ? ' + ' : ' – ') + esc(m.companyWorker) : ''}</span>` : ''}</b><span class="small muted">${L.helper ? (helpers ? '🧰 ' + esc(helpers) : 'no fab helper') : ''}</span></span>
       <span class="dr-side small">${esc(label.replace(/^[^ ]+ /, ''))}<br>${esc(when)}</span>
       ${btns.length ? `<span class="row fab-btns" style="gap:4px;flex-wrap:nowrap">${btns.join('')}</span>` : ''}
     </summary><div class="dr-body">${c.map((x) => fabRow(x, who, kind)).join('')}</div></details>`;
@@ -2774,12 +2774,13 @@ function fabSummaryHtml(items, moveUrl, kind = 'fab') {
   const g = {};
   for (const m of items) {
     const n = (m.unitName ? m.unitName + ' – ' : '') + (m.leader ? m.leader.name : '⏳ Waiting');
-    const r = ((g[n] ||= {})[m.model] ||= { given: 0, started: 0, leaderId: m.leader ? m.leader.id : '', unitId: m.unitId || '' });
+    const r = ((g[n] ||= {})[m.model] ||= { given: 0, started: 0, leaderId: m.leader ? m.leader.id : '', unitId: m.unitId || '', booked: {} });
     if (m.status === 'started') r.started++; else r.given++;
+    if (m.bookedParty) r.booked[m.bookedParty] = (r.booked[m.bookedParty] || 0) + 1;
   }
   const names = Object.keys(g).sort();
   if (!names.length) return '';
-  const rows = names.flatMap((n) => Object.entries(g[n]).map(([model, r], i) => `<tr>${i === 0 ? `<td rowspan="${Object.keys(g[n]).length}"><b>${esc(n)}</b><div class="small muted">Total: <b>${Object.values(g[n]).reduce((t, x) => t + x.given + x.started, 0)}</b></div></td>` : ''}<td>${esc(model)}</td><td class="num"><b>${r.given + r.started}</b></td><td class="num">${r.given || ''}</td><td class="num">${r.started || ''}</td>${moveUrl ? `<td class="nowrap">${r.given ? `<button class="small nowrap" data-fab-move="${esc(moveUrl)}|${esc(r.leaderId)}|${esc(r.unitId)}|${r.given}" data-model="${esc(model)}" data-name="${esc(n)}" data-kind="${kind}">${r.leaderId ? '⇄ Move' : '👷 Give to ' + L.leader}</button>` : ''}${moveUrl.startsWith('/admin') ? ` <button class="small nowrap" data-fab-correct="${esc(r.leaderId)}|${esc(r.unitId)}|${r.given + r.started}" data-model="${esc(model)}" data-name="${esc(n)}" data-kind="${kind}">✎ Correct</button>` : ''}</td>` : ''}</tr>`));
+  const rows = names.flatMap((n) => Object.entries(g[n]).map(([model, r], i) => `<tr>${i === 0 ? `<td rowspan="${Object.keys(g[n]).length}"><b>${esc(n)}</b><div class="small muted">Total: <b>${Object.values(g[n]).reduce((t, x) => t + x.given + x.started, 0)}</b></div></td>` : ''}<td>${esc(model)}${Object.keys(r.booked || {}).length ? `<div class="small" style="color:#92400e">${Object.entries(r.booked).map(([pt, c]) => `👤 booked: <b>${esc(pt)}</b> × ${c}`).join('<br>')}</div>` : ''}</td><td class="num"><b>${r.given + r.started}</b></td><td class="num">${r.given || ''}</td><td class="num">${r.started || ''}</td>${moveUrl ? `<td class="nowrap">${r.given ? `<button class="small nowrap" data-fab-move="${esc(moveUrl)}|${esc(r.leaderId)}|${esc(r.unitId)}|${r.given}" data-model="${esc(model)}" data-name="${esc(n)}" data-kind="${kind}">${r.leaderId ? '⇄ Move' : '👷 Give to ' + L.leader}</button>` : ''}${moveUrl.startsWith('/admin') ? ` <button class="small nowrap" data-fab-correct="${esc(r.leaderId)}|${esc(r.unitId)}|${r.given + r.started}" data-model="${esc(model)}" data-name="${esc(n)}" data-kind="${kind}">✎ Correct</button>` : ''}${kind === 'fab' ? ` <button class="small nowrap" data-fab-book="${esc(moveUrl.startsWith('/admin') ? '/admin/fab/book' : '/staff/fab/book')}|${esc(r.leaderId)}|${esc(r.unitId)}|${r.given + r.started}" data-model="${esc(model)}" data-name="${esc(n)}" data-booked="${esc(JSON.stringify(r.booked || {}))}">👤 Book</button>` : ''}</td>` : ''}</tr>`));
   const allText = names.map((n) => fabShareText(`${L.Name} – ${n}`, items.filter((m) => ((m.unitName ? m.unitName + ' – ' : '') + (m.leader ? m.leader.name : '⏳ Waiting')) === n), kind)).join('\n\n');
   return `<div class="card section"><div class="row"><h3 style="margin:0">📦 ${L.Name} – given to each ${L.leader}</h3><div class="spacer"></div>${shareButtons(allText)}</div><div style="margin-top:8px"></div><div class="table-wrap"><table><thead><tr><th>${L.Leader}</th><th>Model no.</th><th class="num">Qty</th><th class="num">Not started</th><th class="num">${L.inWork}</th>${moveUrl ? '<th></th>' : ''}</tr></thead><tbody>${rows.join('')}</tbody></table></div></div>`;
 }
@@ -3110,6 +3111,25 @@ document.addEventListener('click', (e) => {
   });
 });
 
+// 👤 Book fab machines for a client (admin / fab manager) – the booking goes on to painting, assembly, godown
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fab-book]');
+  if (!b) return;
+  const [url, leaderId, unitId, max] = b.dataset.fabBook.split('|');
+  let booked = {}; try { booked = JSON.parse(b.dataset.booked || '{}'); } catch { booked = {}; }
+  const freeN = Number(max) - Object.values(booked).reduce((t, c) => t + c, 0);
+  openModal(`<h2>👤 Book for a client</h2><div class="muted">⚙️ ${esc(b.dataset.model)} · ${esc(b.dataset.name)} (${max})</div>
+    <label>Which machines? *</label><select name="fromParty"><option value="">Not booked (${freeN})</option>${Object.entries(booked).map(([pt, c]) => `<option value="${esc(pt)}">Booked: ${esc(pt)} (${c})</option>`).join('')}</select>
+    <div class="lookup"><label>Client (party) name</label><input name="party" id="fb-party" autocomplete="off" placeholder="type party name – leave empty to remove the booking"><div id="fb-party-list" class="lookup-list" hidden></div></div>
+    <label>How many? *</label><input name="qty" type="number" min="1" max="${esc(max)}" value="1" required>
+    <p class="small muted">The booking stays with the machines through painting, assembly and the godown.</p>
+    <div class="actions"><button value="cancel">Cancel</button><button class="primary" value="ok">Save</button></div>`,
+  async (fd) => {
+    const r = await api(url, { method: 'POST', body: { leaderId, unitId, model: b.dataset.model, fromParty: fd.get('fromParty'), party: String(fd.get('party') || '').trim(), qty: fd.get('qty') } });
+    toast(`${r.changed} ${String(fd.get('party') || '').trim() ? 'booked for ' + String(fd.get('party')).trim() : 'booking removed'}`); render();
+  });
+  clientSearch(document.getElementById('fb-party'), document.getElementById('fb-party-list'));
+});
 // Admin ✎ Correct on a fab order line: wrong model no., or remove extra machines.
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-fab-correct]');
