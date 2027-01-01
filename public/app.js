@@ -2217,15 +2217,20 @@ async function adminAssembly(main) {
     async (fd) => { if (!fd.get('unitId')) throw new Error('Choose the unit'); await api('/admin/assembly/arrived/add', { method: 'POST', body: Object.fromEntries(fd) }); toast('Added – ready to allocate'); renderAdmin(); });
   };
   document.getElementById('add-stock').onclick = () => oldStockForm('/admin/godown/stock', A().units.filter((u) => u.active), renderAdmin);
-  api('/dispatch/board').then((b) => {
+  // admin: dispatch scoreboard for any month / year (month picker), with loaders and admin incentive
+  const loadAdmDsp = (month) => api('/dispatch/board?month=' + month).then((b) => {
     const box = document.getElementById('adm-dsp-board');
     if (!box) return;
-    api('/dispatch/loaders').then((lb) => { const el = document.getElementById('adm-loaders'); if (el) el.innerHTML = loaderBoardHtml(lb); }).catch(() => {});
-    api('/admin-incentive').then((ai) => { const el = document.getElementById('adm-admininc'); if (el) el.innerHTML = adminIncentiveHtml(ai); }).catch(() => {});
-    box.innerHTML = '<div id="adm-admininc"></div><div id="adm-loaders"></div>' + dispatchBoardHtml(b.board, monthNow(), false) + ((b.missing || []).length ? `<div class="card section" style="border-color:#f3c0c0"><b>⚠ Sent to clients without a dispatch rate (₹0)</b>
+    api('/dispatch/loaders?month=' + month).then((lb) => { const el = document.getElementById('adm-loaders'); if (el) el.innerHTML = loaderBoardHtml(lb); }).catch(() => {});
+    api('/admin-incentive?month=' + month).then((ai) => { const el = document.getElementById('adm-admininc'); if (el) el.innerHTML = adminIncentiveHtml(ai); }).catch(() => {});
+    box.innerHTML = '<div id="adm-admininc"></div><div id="adm-loaders"></div>' + dispatchBoardHtml(b.board, month, true) + ((b.missing || []).length ? `<div class="card section" style="border-color:#f3c0c0"><b>⚠ Sent to clients without a dispatch rate (₹0)</b>
       <div class="small muted">Add these exact model names in <i>Dispatch incentive per model</i> below and save – the incentive is then added to these dispatches automatically.</div>
       <ul class="small" style="margin:6px 0 0 18px">${b.missing.map((x) => `<li><b>${esc(x.model)}</b> × ${x.qty} <span class="muted">(${esc(x.by)})</span></li>`).join('')}</ul></div>` : '');
+
+    const mi = box.querySelector('#dsp-month');
+    if (mi) mi.onchange = (e) => { state.admDspMonth = e.target.value || monthNow(); loadAdmDsp(state.admDspMonth); };
   });
+  loadAdmDsp(state.admDspMonth || monthNow());
   document.getElementById('dsp-add').onclick = () => openModal(`<h2>+ Dispatch login</h2>
       <label>Name *</label><input name="name" required>
       <div class="form-grid"><div><label>Login ID *</label><input name="username" autocapitalize="none" required placeholder="e.g. dispatch1"></div><div><label>Password *</label><input name="password" required></div></div>
