@@ -1804,12 +1804,26 @@ function asmList(items, who, me) {
     ${admin && done.length ? `<details class="card" style="margin-top:12px"><summary><b>✓ Assembled – last 30 days (${done.length})</b></summary><div style="margin-top:10px">${asmGrouped(done, who, me)}</div></details>` : ''}`;
 }
 
+// admin: ✕ Remove a team leader's divert deduction for the month
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-waive]');
+  if (!b) return;
+  const [leaderId, month] = b.dataset.waive.split('|');
+  openModal(`<h2>✕ Remove divert deduction</h2><div class="muted"><b>${esc(b.dataset.name)}</b> · ${esc(month)} · −₹${esc(b.dataset.amt)}</div>
+    <label>Reason *</label><input name="reason" required placeholder="e.g. diverted on admin's instruction">
+    <div class="actions"><button value="cancel">Cancel</button><button class="primary" value="ok">Remove deduction</button></div>`,
+  async (fd) => {
+    if (!String(fd.get('reason') || '').trim()) throw new Error('Write the reason');
+    const r = await api('/admin/assembly/deductions/waive', { method: 'POST', body: { leaderId, month, reason: fd.get('reason') } });
+    toast(`₹${r.amount} deduction removed`); render();
+  });
+});
 async function asmBoardHtml(month, maxPending) {
   const b = await api('/assembly/board?month=' + month);
   const admin = state.me && state.me.role === 'admin'; // deduction columns: admin only
   const lead = b.leaders.map((r, i) => `<tr><td>${i < 3 && r.done ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.unitName)}</div></td>
       <td class="num"><b>${r.done}</b></td><td class="num">${r.pending >= (maxPending || 6) ? `<span class="badge bad">${r.pending} – full</span>` : r.pending}${r.oldestPending ? `<div class="small muted">oldest ${esc(ageText(r.oldestPending))}</div>` : ''}</td>
-      <td class="num">${r.avgMinutes == null ? '—' : esc(fmtDur(r.avgMinutes * 60000))}</td>${admin ? `<td class="num">₹${r.incentive}</td><td class="num">${r.deduction ? `<span class="empty">−₹${r.deduction}</span><div class="small muted">${r.diverted} diverted</div>` : '—'}</td><td class="num"><b>₹${r.incentive - (r.deduction || 0)}</b></td>` : `<td class="num"><b>₹${r.incentive}</b></td>`}<td class="num muted">${r.allTime}</td></tr>`).join('');
+      <td class="num">${r.avgMinutes == null ? '—' : esc(fmtDur(r.avgMinutes * 60000))}</td>${admin ? `<td class="num">₹${r.incentive}</td><td class="num">${r.deduction ? `<span class="empty">−₹${r.deduction}</span><div class="small muted">${r.diverted} diverted</div><button class="link small" data-waive="${esc(r.id)}|${esc(month)}" data-name="${esc(r.name)}" data-amt="${r.deduction}">✕ Remove</button>` : '—'}</td><td class="num"><b>₹${r.incentive - (r.deduction || 0)}</b></td>` : `<td class="num"><b>₹${r.incentive}</b></td>`}<td class="num muted">${r.allTime}</td></tr>`).join('');
   const inst = b.installers.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td class="num">${r.done}</td><td class="num"><b>₹${r.incentive}</b></td></tr>`).join('');
   return `<div class="card section"><div class="row"><h2 style="margin:0">🏆 Assembly scoreboard</h2><div class="spacer"></div><input type="month" id="asm-month" value="${esc(month)}" style="width:auto"></div>
     <div class="small muted">${b.totalDone} machine(s) assembled in this month${b.waiting ? ` · <span class="badge warn">${b.waiting} waiting for a free team leader</span>` : ''}. Pending = given but not assembled yet (team leaders with ${maxPending || 6} pending get no new machine).</div>

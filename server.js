@@ -1556,6 +1556,17 @@ app.post('/api/staff/assembly/:id/divert', need('staff'), (req, res) => {
   res.json({ ok: true });
 });
 
+// Admin: remove (waive) a team leader's divert deductions for a month – kept in the record as waived
+admin.post('/assembly/deductions/waive', (req, res) => {
+  const leaderId = str(req.body.leaderId);
+  const month = monthOf(req.body.month);
+  const list = (db().assemblyDeductions || []).filter((x) => x.leaderId === leaderId && !x.waived && (x.at || '').slice(0, 7) === month);
+  if (!list.length) return bad(res, 'No deduction to remove');
+  const at = new Date().toISOString();
+  for (const x of list) { x.waived = true; x.waivedAt = at; x.waivedBy = 'admin'; x.waivedReason = str(req.body.reason, 150); }
+  store.save();
+  res.json({ ok: true, removed: list.length, amount: list.reduce((n, x) => n + (x.amount || 0), 0) });
+});
 // Team leader adds an old machine that was missed out; counted after the admin approves.
 app.post('/api/staff/assembly/old', need('staff'), (req, res) => {
   return bad(res, 'Machines and stock are entered by the admin – not from the team leader login');
